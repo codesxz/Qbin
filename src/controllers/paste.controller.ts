@@ -55,9 +55,11 @@ export async function getRaw(ctx: Context<AppState>) {
 export async function queryRaw(ctx: Context<AppState>) {
   const { key, pwd } = parsePathParams(ctx.params);
   const repo = await createMetadataRepository();
-  console.log(repo)
+  console.log("repo", repo)
   // 只查 meta，作用：无权限时提前返回 403/404
   const meta = await isCached(key, pwd, repo);
+  console.log("meta", meta)
+  
   if (meta?.email === undefined || (meta.expire ?? 0) < getTimestamp()) {
     return new Response(ctx, 404, ResponseMessages.CONTENT_NOT_FOUND);
   }

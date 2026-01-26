@@ -59,10 +59,10 @@ export async function queryRaw(ctx: Context<AppState>) {
   // 只查 meta，作用：无权限时提前返回 403/404
   const meta = await isCached(key, pwd, repo);
   if (meta?.email === undefined || (meta.expire ?? 0) < getTimestamp()) {
-    throw new Response(ctx, 404, ResponseMessages.CONTENT_NOT_FOUND);
+    return new Response(ctx, 404, ResponseMessages.CONTENT_NOT_FOUND);
   }
   if (meta.pwd && !checkPassword(meta.pwd, pwd)) {
-    throw new Response(ctx, 403, ResponseMessages.PASSWORD_INCORRECT);
+    return new Response(ctx, 403, ResponseMessages.PASSWORD_INCORRECT);
   }
 
   ctx.response.status = 200;

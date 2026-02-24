@@ -234,6 +234,8 @@ export const handleAdminLogin = async (ctx: Context) => {
     if (!email || !password) return new Response(ctx, 400, "Email and password are required");
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) return new Response(ctx, 400, "Invalid email format");
+    console.log(email, EMAIL, password, PASSWORD)
+    console.log(email === EMAIL, password === PASSWORD)
     if (email !== EMAIL || password !== PASSWORD) {
       return new Response(ctx, 403, "Invalid email or password");
     }
@@ -345,3 +347,4 @@ export const handleOAuthCallback = async (ctx: Context) => {
     }
   }
 };
+

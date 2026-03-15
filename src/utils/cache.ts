@@ -11,7 +11,7 @@ import {
   MAX_CACHE_SIZE,
   PASTE_STORE
 } from "../config/constants.ts";
-import { Metadata } from "../utils/types.ts";
+import { KVMeta, Metadata } from "../utils/types.ts";
 import { checkPassword } from "./validator.ts";
 
 // caches 设置age过期清理存在延时，delete立即删除，分布式系统不会同步缓存状态
@@ -31,6 +31,21 @@ export const kv = await ((() => {
 })());
 export const cacheBroadcast = new BroadcastChannel(CACHE_CHANNEL);
 
+function normalizeKVMeta(key: string, raw: Partial<KVMeta> & Record<string, unknown>): KVMeta {
+  return {
+    fkey: key,
+    email: typeof raw.email === "string" ? raw.email : "",
+    title: typeof raw.title === "string" ? raw.title : "",
+    uname: typeof raw.uname === "string" ? raw.uname : "",
+    ip: typeof raw.ip === "string" ? raw.ip : "",
+    mime: typeof raw.mime === "string" ? raw.mime : "",
+    len: Number(raw.len ?? 0),
+    expire: Number(raw.expire ?? 0),
+    hash: Number(raw.hash ?? 0),
+    pwd: typeof raw.pwd === "string" ? raw.pwd : "",
+  };
+}
+
 
 cacheBroadcast.onmessage = async (event: MessageEvent) => {
   const { type, key, metadata } = event.data;
@@ -42,10 +57,10 @@ cacheBroadcast.onmessage = async (event: MessageEvent) => {
   }
 };
 
-export async function isCached(key: string, pwd?: string | undefined, repo): Promise<Metadata | null> {
+export async function isCached(key: string, pwd?: string | undefined): Promise<Metadata | null> {
   const memData = memCache.get(key);
   if (memData && "pwd" in memData) {
-    if ("pwd" in memData) return memData;
+    return memData as Metadata;
   }
 
   const cacheKey = new Request(`http://qbinv7/p/${key}`);
@@ -78,16 +93,16 @@ export async function isCached(key: string, pwd?: string | undefined, repo): Pro
     return null;
   }
 
-  // kv不同步
-  memCache.set(key, kvResult.value);   // 减少内查询
-  return kvResult.value;
+  const kvMeta = normalizeKVMeta(key, kvResult.value as Partial<KVMeta> & Record<string, unknown>);
+  memCache.set(key, kvMeta);   // 减少内查询
+  return kvMeta as Metadata;
 }
 
-export async function checkCached(key: string, pwd?: string | undefined, repo): Promise<Metadata | null> {
+export async function checkCached(key: string, pwd?: string | undefined): Promise<Metadata | null> {
   const memData = memCache.get(key);
   if (memData && "pwd" in memData) {
     if (!checkPassword(memData.pwd, pwd)) return null;
-    if ("content" in memData) return memData;
+    return memData as Metadata;
   }
 
   const cacheKey = new Request(`http://qbinv7/p/${key}`);
@@ -114,17 +129,19 @@ export async function checkCached(key: string, pwd?: string | undefined, repo): 
       return metadata;
     }
   } else if(memData && "pwd" in memData) {
-    return memData;
+    return memData as Metadata;
   }
 
   const kvResult = await kv.get([PASTE_STORE, key]);
   if (!kvResult.value){
     return null;
   }
-  if (!checkPassword(kvResult.value.pwd, pwd)){
+  const kvMeta = normalizeKVMeta(key, kvResult.value as Partial<KVMeta> & Record<string, unknown>);
+  if (!checkPassword(kvMeta.pwd || "", pwd)){
     return null;
   }
-  return kvResult.value;
+  memCache.set(key, kvMeta);
+  return kvMeta as Metadata;
 }
 
 /**
@@ -132,7 +149,7 @@ export async function checkCached(key: string, pwd?: string | undefined, repo): 
  */
 export async function getCachedContent(key: string, pwd?: string, repo): Promise<Metadata | null> {
   try {
-    const cache = await checkCached(key, pwd, repo);
+    const cache = await checkCached(key, pwd);
     if (cache === null) return cache;
     if ("content" in cache) return cache;
 
@@ -156,17 +173,17 @@ export async function updateCache(key: string, metadata: Metadata): Promise<void
     const cacheKey = new Request(`http://qbinv7/p/${key}`);
     const headers = {
       'Content-Type': metadata.mime,
-      'Content-Length': metadata.len,
+      'Content-Length': String(metadata.len),
       'Cache-Control': 'max-age=604800',
       'x-title': metadata.title,
-      'x-time': metadata.time,
-      'x-expire': metadata.expire,
+      'x-time': String(metadata.time),
+      'x-expire': String(metadata.expire),
       'x-ip': metadata.ip,
       'x-pwd': metadata.pwd || "",
       'x-fkey': key,
-      'x-email': metadata.email,
+      'x-email': metadata.email || "",
       "x-uname": metadata.uname || "",
-      "x-hash": metadata.hash || "",
+      "x-hash": String(metadata.hash || ""),
     }
     const content = metadata.content || new Uint8Array(0);
     await cache.put(cacheKey, new Response(content, { headers }));

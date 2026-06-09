@@ -169,7 +169,7 @@ async function createNew(
       expire: metadata.expire,
       hash: metadata.hash,
       pwd,
-    }, { expireIn: null })
+    }, { expireIn: undefined })
     .commit();
   if (!kvRes.ok) {
     return new Response(ctx, 409, ResponseMessages.KEY_EXISTS);

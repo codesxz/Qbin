@@ -1,15 +1,24 @@
 /**
  * 模板渲染 / 读取工具
  */
-import {join} from "https://deno.land/std/path/mod.ts";
+import {join, resolve, normalize} from "https://deno.land/std/path/mod.ts";
 import {basePath} from "../config/constants.ts";
 import {getMime} from "../utils/types.ts";
 import {cyrb53_str} from "./common.ts";
 
+function safePath(base: string, ...segments: string[]): string {
+    const full = resolve(join(base, ...segments));
+    const normalizedBase = resolve(base);
+    if (!full.startsWith(normalizedBase)) {
+        throw new Error("Path traversal detected");
+    }
+    return full;
+}
+
 
 export async function getJS(ctx, pathname, status = 200): Promise<string> {
     try {
-        ctx.response.body = await Deno.readTextFile(join(basePath, `/static/js/${pathname}`));
+        ctx.response.body = await Deno.readTextFile(safePath(basePath, `static/js/${pathname}`));
         ctx.response.status = status;
         ctx.response.headers.set("Content-Type", "application/javascript");
         // ctx.response.headers.set("Cache-Control", "public, max-age=86400, immutable");
@@ -21,7 +30,7 @@ export async function getJS(ctx, pathname, status = 200): Promise<string> {
 
 export async function getCSS(ctx, pathname, status = 200): Promise<string> {
     try {
-        ctx.response.body = await Deno.readTextFile(join(basePath, `/static/css/${pathname}`));
+        ctx.response.body = await Deno.readTextFile(safePath(basePath, `static/css/${pathname}`));
         ctx.response.status = status;
         ctx.response.headers.set("Content-Type", "text/css");
         // ctx.response.headers.set("Cache-Control", "public, max-age=86400, immutable");
@@ -35,7 +44,7 @@ export async function getIMG(ctx, pathname, status = 200): Promise<string> {
     try {
         const extension = pathname.split('.').pop()?.toLowerCase() || '';
         const contentType = getMime(extension) || 'application/octet-stream';
-        ctx.response.body = await Deno.readFile(join(basePath, `/static/img/${pathname}`));
+        ctx.response.body = await Deno.readFile(safePath(basePath, `static/img/${pathname}`));
         ctx.response.status = status;
 
         ctx.response.headers.set("Content-Type", contentType);
@@ -50,7 +59,7 @@ export async function getFONTS(ctx, pathname, status = 200): Promise<string> {
     try {
         const extension = pathname.split('.').pop()?.toLowerCase() || '';
         const contentType = getMime(extension) || 'application/octet-stream';
-        ctx.response.body = await Deno.readFile(join(basePath, `/static/css/fonts/${pathname}`));
+        ctx.response.body = await Deno.readFile(safePath(basePath, `static/css/fonts/${pathname}`));
         ctx.response.status = status;
 
         ctx.response.headers.set("Content-Type", contentType);

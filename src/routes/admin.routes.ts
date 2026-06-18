@@ -29,6 +29,10 @@ router
     const {rowCount} = await migrateToV3(repo, get_env("DB_CLIENT", "postgres"));
     return new Response(ctx, 200, ResponseMessages.SUCCESS, {rowCount: rowCount});
   })
-  .get("/api/cache/purge", purgeExpiredCacheEntries);   // 清理过期缓存
+  .get("/api/cache/purge", async (ctx) => {
+    const email = await ctx.state.session?.get("user")?.email;
+    if (email !== EMAIL) return new Response(ctx, 403, ResponseMessages.ADMIN_REQUIRED);
+    return await purgeExpiredCacheEntries(ctx);
+  });   // 清理过期缓存
 
 export default router;

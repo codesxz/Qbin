@@ -111,8 +111,12 @@ export async function remove(ctx: Context<AppState>) {
   delete meta.content;
   await deleteCache(key, meta);
   queueMicrotask(async () => {
-    await kv.delete([PASTE_STORE, key])
-    await repo.delete(key);
+    try {
+      await kv.delete([PASTE_STORE, key]);
+      await repo.delete(key);
+    } catch (err) {
+      console.error(`[remove] Background cleanup failed for key="${key}":`, err);
+    }
   });
   cacheBroadcast.postMessage({ type: "delete", key, metadata: meta });
 

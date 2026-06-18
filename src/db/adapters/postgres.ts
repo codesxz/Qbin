@@ -23,12 +23,12 @@ function newPool() {
 }
 
 registerAdapter("postgres", async () => {
-  let pool = newPool();
+  const pool = newPool();
 
-  pool.on("error", async (err) => {
-    console.error("[postgres] pool error – reconnecting", err);
-    try { await pool.end(); } catch (_) {}
-    pool = newPool();
+  pool.on("error", (err) => {
+    // Idle client errors are already handled by the pool (client is removed).
+    // New clients are created automatically on next query. Log for visibility.
+    console.error("[postgres] Unexpected idle client error:", err.message);
   });
 
   const db = drizzle(pool, { schema });

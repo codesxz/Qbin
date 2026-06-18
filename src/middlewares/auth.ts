@@ -184,8 +184,13 @@ export async function authMiddleware(ctx: Context, next: () => Promise<unknown>)
         sameSite: "lax"
       });
       if (!(isPrefixPathAuth || isExactPathAuth || currentPath === "/home")) {
-        const { header, payload } = decodeJwtToken(token);
-        if (ENABLE_ANONYMOUS_ACCESS === 1 && payload.provider === "anonymous") {
+        let payload: Record<string, unknown> | null = null;
+        try {
+          ({ payload } = decodeJwtToken(token));
+        } catch (_) {
+          // Token is completely malformed and cannot be decoded
+        }
+        if (ENABLE_ANONYMOUS_ACCESS === 1 && payload?.provider === "anonymous") {
           const demoToken = await generateJwtToken({
             id: 1,
             email: "qbin@github.com",
@@ -228,32 +233,33 @@ export async function authMiddleware(ctx: Context, next: () => Promise<unknown>)
 }
 
 export const handleAdminLogin = async (ctx: Context) => {
+  let body: Record<string, unknown>;
   try {
-    const body = await ctx.request.body.json();
-    const { email, password } = body;
-    if (!email || !password) return new Response(ctx, 400, "Email and password are required");
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) return new Response(ctx, 400, "Invalid email format");
-    if (email !== EMAIL || password !== PASSWORD) {
-      return new Response(ctx, 403, "Invalid email or password");
-    }
-
-    const jwtToken = await generateJwtToken({
-      id: 0,
-      email: EMAIL,
-      name: EMAIL.includes('@') ? EMAIL.split('@')[0] : EMAIL,
-    }, TOKEN_EXPIRE);
-    await ctx.cookies.set("token", jwtToken, {
-      maxAge: TOKEN_EXPIRE * 1000,
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-    });
-    return new Response(ctx, 200, ResponseMessages.SUCCESS);
-  } catch (error) {
-    console.error("Admin login error:", error);
-    return new Response(ctx, 400, "Invalid request format");
+    body = await ctx.request.body.json();
+  } catch (_) {
+    return new Response(ctx, 400, "Invalid request format: expected JSON body");
   }
+
+  const { email, password } = body;
+  if (!email || !password) return new Response(ctx, 400, "Email and password are required");
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  if (!emailRegex.test(email as string)) return new Response(ctx, 400, "Invalid email format");
+  if (email !== EMAIL || password !== PASSWORD) {
+    return new Response(ctx, 403, "Invalid email or password");
+  }
+
+  const jwtToken = await generateJwtToken({
+    id: 0,
+    email: EMAIL,
+    name: EMAIL.includes('@') ? EMAIL.split('@')[0] : EMAIL,
+  }, TOKEN_EXPIRE);
+  await ctx.cookies.set("token", jwtToken, {
+    maxAge: TOKEN_EXPIRE * 1000,
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+  });
+  return new Response(ctx, 200, ResponseMessages.SUCCESS);
 }
 
 // 处理 OAuth2 登录重定向
@@ -289,7 +295,7 @@ export const handleOAuthCallback = async (ctx: Context) => {
     const sessionId = await ctx.cookies.get("session_id");
     if (!sessionId) throw new PasteError(400, "未找到会话");
     const sessionDataResult = await kv.get(["oauth_sessions", sessionId]);
-    if (!sessionDataResult) throw new PasteError(400, "无效的会话");
+    if (!sessionDataResult?.value) throw new PasteError(400, "无效的会话");
 
     const { provider, codeVerifier } = sessionDataResult.value;
     if (provider !== providerParam) throw new PasteError(400, "提供商不匹配");

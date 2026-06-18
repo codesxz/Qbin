@@ -12,7 +12,10 @@ import {initializeServices} from "./db/db.ts";
  * @returns 配置好的Application实例
  */
 export function createServer(): Application<AppState> {
-  initializeServices().catch(console.error);  // 预热数据库连接
+  initializeServices().catch((err) => {
+    console.error("[server] Database initialization failed:", err);
+    console.error("[server] The application may not function correctly without a database connection.");
+  });
 
   const app = new Application<AppState>({
     state: {

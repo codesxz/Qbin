@@ -17,13 +17,20 @@ export const CACHE_CHANNEL = "qbin-cache-sync";
 // Deno KV 项目 ID 验证正则表达式
 export const DENO_KV_PROJECT_ID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export const jwtSecret = get_env("JWT_SECRET", "input-your-jwtSecret");  // 从环境变量获取jwt密钥
+const _jwtSecret = get_env("JWT_SECRET");
+if (!_jwtSecret || _jwtSecret === "input-your-jwtSecret" || _jwtSecret === "your_jwt_secret" || _jwtSecret === "XTV0x5ecm5") {
+  console.warn("[SECURITY] JWT_SECRET is not set or uses a known default. Please set a strong, unique JWT_SECRET environment variable.");
+}
+export const jwtSecret = _jwtSecret || "input-your-jwtSecret";
 export const exactPaths = ["/favicon.ico", "/document", "/api/health", "/login", "/pwa-loader", "/service-worker.js", "/manifest.json"]
 export const prefixPaths = ['/r/', '/e/', '/c/', '/m/', '/p/', '/static/', '/api/login/']
 export const basePath = Deno.cwd();
 
 export const EMAIL = get_env("ADMIN_EMAIL", "admin@qbin.github");
 export const PASSWORD = get_env("ADMIN_PASSWORD", "qbin");
+if (PASSWORD === "qbin") {
+  console.warn("[SECURITY] ADMIN_PASSWORD is using the default value. Please set a strong password via the ADMIN_PASSWORD environment variable.");
+}
 export const QBIN_ENV = get_env("QBIN_ENV", "prod");
 // 校验访问路径和访问密码字符
 export const VALID_CHARS_REGEX = /^[a-zA-Z0-9-\.\_]+$/;
@@ -45,9 +52,9 @@ export const HEADERS = {
   },
   JSON: { "Content-Type": "application/json" },
   CORS: {
-    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Origin": get_env("CORS_ORIGIN", "*"),
     "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
     "Access-Control-Max-Age": "86400",
   }
 };

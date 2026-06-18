@@ -186,12 +186,19 @@ export async function purgeExpiredCacheEntries(ctx){
   });
 }
 
+const SENSITIVE_ENV_KEYS = /secret|password|token|key|cert|credential|auth/i;
+
 export async function exportEnv(ctx) {
   if (QBIN_ENV !== "dev") return new Response(ctx, 403, ResponseMessages.FORBIDDEN);
   const email = await ctx.state.session?.get("user")?.email;
   if (email !== EMAIL) return new Response(ctx, 403, ResponseMessages.ADMIN_REQUIRED);
 
+  const allEnv = get_all_env();
+  const redacted: Record<string, string> = {};
+  for (const [k, v] of Object.entries(allEnv)) {
+    redacted[k] = SENSITIVE_ENV_KEYS.test(k) ? "********" : v;
+  }
   return new Response(ctx, 200, ResponseMessages.SUCCESS, {
-    env: get_all_env(),
+    env: redacted,
   });
 }

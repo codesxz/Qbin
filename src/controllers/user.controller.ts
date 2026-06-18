@@ -25,7 +25,9 @@ export async function getStorage(ctx) {
 }
 
 export async function getToken(ctx) {
-  // 获取基本请求信息
+  const user = ctx.state.session?.get("user");
+  if (!user?.email) return new Response(ctx, 401, ResponseMessages.LOGIN_REQUIRED);
+
   const referer = ctx.request.headers.get("referer");
   const origin = ctx.request.headers.get("origin");
 

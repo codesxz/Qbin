@@ -24,6 +24,10 @@ import {
 import { createMetadataRepository } from "../db/db.ts";
 import { Metadata, AppState } from "../utils/types.ts";
 
+function sanitizeFilename(name: string): string {
+  return name.replace(/[\r\n"\\]/g, "_");
+}
+
 /** GET /r/:key/:pwd? 原始内容输出 */
 export async function getRaw(ctx: Context<AppState>) {
   const { key, pwd } = parsePathParams(ctx.params);
@@ -60,7 +64,7 @@ export async function getRaw(ctx: Context<AppState>) {
   ctx.response.headers.set("Cache-Control", "no-cache, must-revalidate");  // private , must-revalidate | , max-age=3600
   ctx.response.headers.set("Content-Type", full.mime);
   ctx.response.headers.set("Content-Length", full.len.toString());
-  if(full.title) ctx.response.headers.set("Content-Disposition", `inline; filename="${full.title}"`);
+  if(full.title) ctx.response.headers.set("Content-Disposition", `inline; filename="${sanitizeFilename(full.title)}"`);
   ctx.response.body = full.content;
 }
 
@@ -80,7 +84,7 @@ export async function queryRaw(ctx: Context<AppState>) {
   ctx.response.status = 200;
   ctx.response.headers.set("Content-Type", meta.mime);
   ctx.response.headers.set("Content-Length", meta.len.toString());
-  if(meta.title) ctx.response.headers.set("Content-Disposition", `inline; filename="${meta.title}"`);
+  if(meta.title) ctx.response.headers.set("Content-Disposition", `inline; filename="${sanitizeFilename(meta.title)}"`);
 }
 
 /** POST/PUT /save/:key/:pwd? 统一入口：若 key 已存在则更新，否则创建 */
@@ -304,7 +308,7 @@ async function assembleMetadata(
     title: title,
     time: getTimestamp(),
     expire: getTimestamp() +
-      ~~(headers.get("x-expire") ?? "315360000"),
+      Math.max(0, Math.min(~~(headers.get("x-expire") ?? "315360000"), 315360000)),
     ip: clientIp,
     content,
     mime,

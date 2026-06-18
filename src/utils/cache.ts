@@ -48,12 +48,14 @@ function normalizeKVMeta(key: string, raw: Partial<KVMeta> & Record<string, unkn
 
 
 cacheBroadcast.onmessage = async (event: MessageEvent) => {
-  const { type, key, metadata } = event.data;
-  if (!key) return;
-  if (type === "update" && key) {
-    await deleteCache(key, metadata);
-  } else if (type === "delete" && key) {
-    await deleteCache(key, metadata);
+  try {
+    const { type, key, metadata } = event.data;
+    if (!key) return;
+    if (type === "update" || type === "delete") {
+      await deleteCache(key, metadata);
+    }
+  } catch (err) {
+    console.error("[cache] BroadcastChannel message handler error:", err);
   }
 };
 
@@ -148,28 +150,24 @@ export async function checkCached(key: string, pwd?: string | undefined): Promis
  * 从缓存中获取数据，如果缓存未命中，则从 KV 中获取并缓存
  */
 export async function getCachedContent(key: string, pwd?: string, repo): Promise<Metadata | null> {
-  try {
-    const cache = await checkCached(key, pwd);
-    if (cache === null) return cache;
-    if ("content" in cache) return cache;
+  const cached = await checkCached(key, pwd);
+  if (cached === null) return null;
+  if ("content" in cached) return cached;
 
-    const dbData = await repo.getByFkey(key);
-    if (!dbData) return null;
-    await updateCache(key, dbData);
-    return dbData;
-  } catch (error) {
-    console.error('Cache fetch error:', error);
-    return null;
-  }
+  const dbData = await repo.getByFkey(key);
+  if (!dbData) return null;
+  await updateCache(key, dbData);
+  return dbData;
 }
 
 /**
  * 更新缓存（写入内存和 Cache API）
+ * Returns false if the Edge Cache write failed (memory cache is still updated).
  */
-export async function updateCache(key: string, metadata: Metadata): Promise<void> {
+export async function updateCache(key: string, metadata: Metadata): Promise<boolean> {
+  if(metadata.len <= MAX_CACHE_SIZE) memCache.set(key, metadata);
+  if (metadata.len > 5242880) return true;
   try {
-    if(metadata.len <= MAX_CACHE_SIZE) memCache.set(key, metadata);
-    if (metadata.len > 5242880) return;
     const cacheKey = new Request(`http://qbinv7/p/${key}`);
     const headers = {
       'Content-Type': metadata.mime,
@@ -187,19 +185,24 @@ export async function updateCache(key: string, metadata: Metadata): Promise<void
     }
     const content = metadata.content || new Uint8Array(0);
     await cache.put(cacheKey, new Response(content, { headers }));
+    return true;
   } catch (error) {
-    console.error('Cache update error:', error);
+    console.error(`[cache] updateCache failed for key="${key}":`, error);
+    return false;
   }
 }
 
 /**
  * 删除缓存 (内存 + Cache API)
+ * Returns false if the Edge Cache delete failed (memory cache is still cleared).
  */
-export async function deleteCache(key: string, meta) {
+export async function deleteCache(key: string, _meta?: unknown): Promise<boolean> {
+  memCache.delete(key);
   try {
-    memCache.delete(key);
     await cache.delete(`http://qbinv7/p/${key}`);
+    return true;
   } catch (error) {
-    console.error('Cache deletion error:', error);
+    console.error(`[cache] deleteCache failed for key="${key}":`, error);
+    return false;
   }
 }

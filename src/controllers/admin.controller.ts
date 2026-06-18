@@ -156,33 +156,52 @@ export async function getAllStorage(ctx) {
 
 export async function purgeExpiredCacheEntries(ctx){
   const now      = getTimestamp();
-  let removed    = 0;   // 被删除的条目
-  let kept       = 0;   // 保留下来的条目
+  let removed    = 0;
+  let kept       = 0;
+  let errors     = 0;
   const BATCH_SZ = 100;
   let batch   = kv.atomic();
   let counter = 0;
-  for await (const { key, value } of kv.list({ prefix: [] })) {
-    const isPasteStore = key[0] === PASTE_STORE;
-    const isExpired    = isPasteStore && value?.expire && value.expire < now;
-    if (!isPasteStore || isExpired) {
-      batch = batch.delete(key);
-      removed++;
-      counter++;
-      if (counter === BATCH_SZ) {
-        await batch.commit();
-        batch   = kv.atomic();
-        counter = 0;
+
+  try {
+    for await (const { key, value } of kv.list({ prefix: [] })) {
+      const isPasteStore = key[0] === PASTE_STORE;
+      const isExpired    = isPasteStore && value?.expire && value.expire < now;
+      if (!isPasteStore || isExpired) {
+        batch = batch.delete(key);
+        removed++;
+        counter++;
+        if (counter === BATCH_SZ) {
+          try {
+            await batch.commit();
+          } catch (err) {
+            console.error(`[purge] Batch commit failed (removed=${removed}):`, err);
+            errors++;
+          }
+          batch   = kv.atomic();
+          counter = 0;
+        }
+      } else {
+        kept++;
       }
-    } else {
-      kept++;
     }
+    if (counter) {
+      try {
+        await batch.commit();
+      } catch (err) {
+        console.error(`[purge] Final batch commit failed:`, err);
+        errors++;
+      }
+    }
+  } catch (err) {
+    console.error("[purge] KV iteration failed:", err);
+    throw new PasteError(500, ResponseMessages.SERVER_ERROR);
   }
-  if (counter) {
-    await batch.commit();
-  }
+
   return new Response(ctx, 200, ResponseMessages.SUCCESS, {
     removed,
     kept,
+    errors,
   });
 }
 

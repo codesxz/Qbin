@@ -7,7 +7,8 @@
     "drizzle-kit": "deno run -A --env-file npm:drizzle-kit",
     "db:generate": "deno run -A --env-file npm:drizzle-kit generate",
     "db:migrate": "deno run -A --env-file npm:drizzle-kit migrate",
-    "db:push": "deno run -A --env-file npm:drizzle-kit push"
+    "db:push": "deno run -A --env-file npm:drizzle-kit push",
+    "test": "deno test --no-check --allow-env --allow-read --allow-net --unstable-kv --unstable-broadcast-channel tests/"
   },
   "imports": {
     "@libsql/client": "npm:@libsql/client@^0.15.4",
